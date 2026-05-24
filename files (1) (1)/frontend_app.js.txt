@@ -1,0 +1,223 @@
+/* ─────────────────────────────────────────────
+   TechCorp RAG Chat Assistant – Frontend Logic
+   ───────────────────────────────────────────── */
+
+const API_BASE = "";  // Same origin — FastAPI serves both
+
+// ── Session Management ──────────────────────────────
+function getOrCreateSessionId() {
+  let sid = localStorage.getItem("rag_session_id");
+  if (!sid) {
+    sid = "sess_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    localStorage.setItem("rag_session_id", sid);
+  }
+  return sid;
+}
+
+let sessionId = getOrCreateSessionId();
+
+// ── DOM Refs ────────────────────────────────────────
+const messagesEl   = document.getElementById("messages");
+const inputEl      = document.getElementById("messageInput");
+const sendBtn      = document.getElementById("sendBtn");
+const welcomeEl    = document.getElementById("welcomeScreen");
+const sessionDisp  = document.getElementById("sessionDisplay");
+const statusDot    = document.getElementById("statusDot");
+const statusText   = document.getElementById("statusText");
+const docsCount    = document.getElementById("docsCount");
+const chunksCount  = document.getElementById("chunksCount");
+const newChatBtn   = document.getElementById("newChatBtn");
+
+// ── Init ─────────────────────────────────────────────
+sessionDisp.textContent = sessionId.slice(0, 12) + "…";
+checkHealth();
+
+// ── Health Check ─────────────────────────────────────
+async function checkHealth() {
+  try {
+    const res = await fetch(`${API_BASE}/health`);
+    if (res.ok) {
+      const data = await res.json();
+      setStatus("online", "Connected");
+      docsCount.textContent  = data.docsLoaded ?? "—";
+      chunksCount.textContent = data.chunksIndexed ?? "—";
+    } else {
+      setStatus("offline", "Backend error");
+    }
+  } catch {
+    setStatus("offline", "Offline");
+  }
+}
+
+function setStatus(state, label) {
+  statusDot.className  = "status-dot " + state;
+  statusText.textContent = label;
+}
+
+// ── New Chat ──────────────────────────────────────────
+newChatBtn.addEventListener("click", () => {
+  // Clear server-side history
+  fetch(`${API_BASE}/api/session/clear?session_id=${sessionId}`, { method: "POST" }).catch(() => {});
+  // Generate new session
+  sessionId = "sess_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  localStorage.setItem("rag_session_id", sessionId);
+  sessionDisp.textContent = sessionId.slice(0, 12) + "…";
+  // Reset UI
+  messagesEl.innerHTML = "";
+  messagesEl.appendChild(welcomeEl);
+  welcomeEl.style.display = "";
+});
+
+// ── Send Message ──────────────────────────────────────
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text) return;
+  if (sendBtn.disabled) return;
+
+  // Hide welcome screen
+  if (welcomeEl.parentNode) welcomeEl.remove();
+
+  appendUserMessage(text);
+  inputEl.value = "";
+  autoResizeTextarea();
+
+  const typingEl = appendTyping();
+  setSending(true);
+
+  try {
+    const res = await fetch(`${API_BASE}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, message: text }),
+    });
+
+    typingEl.remove();
+
+    if (!res.ok) {
+      let errMsg = `Server error (${res.status})`;
+      try {
+        const err = await res.json();
+        errMsg = err.detail || err.error || errMsg;
+      } catch {}
+      appendError(errMsg);
+    } else {
+      const data = await res.json();
+      appendBotMessage(data.reply, data.tokensUsed, data.retrievedChunks);
+    }
+
+  } catch (err) {
+    typingEl.remove();
+    appendError("Connection error. Is the backend running?");
+    console.error(err);
+  } finally {
+    setSending(false);
+    inputEl.focus();
+  }
+}
+
+function setSending(state) {
+  sendBtn.disabled = state;
+  inputEl.disabled = state;
+}
+
+// ── Suggestion chips ──────────────────────────────────
+function sendSuggestion(btn) {
+  inputEl.value = btn.textContent;
+  sendMessage();
+}
+
+// ── Append helpers ────────────────────────────────────
+function appendUserMessage(text) {
+  const el = document.createElement("div");
+  el.className = "message user";
+  el.innerHTML = `
+    <div class="avatar">U</div>
+    <div class="bubble">${escapeHtml(text)}</div>
+  `;
+  messagesEl.appendChild(el);
+  scrollToBottom();
+}
+
+function appendBotMessage(text, tokens, chunks) {
+  const el = document.createElement("div");
+  el.className = "message bot";
+
+  const metaParts = [];
+  if (tokens)  metaParts.push(`<span class="meta-tag">${tokens} tokens</span>`);
+  if (chunks)  metaParts.push(`<span class="meta-tag">${chunks} chunk${chunks !== 1 ? "s" : ""} retrieved</span>`);
+
+  el.innerHTML = `
+    <div class="avatar">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+        <path d="M2 17l10 5 10-5"/>
+        <path d="M2 12l10 5 10-5"/>
+      </svg>
+    </div>
+    <div>
+      <div class="bubble">${formatText(text)}</div>
+      ${metaParts.length ? `<div class="bubble-meta">${metaParts.join("")}</div>` : ""}
+    </div>
+  `;
+  messagesEl.appendChild(el);
+  scrollToBottom();
+}
+
+function appendTyping() {
+  const wrap = document.createElement("div");
+  wrap.className = "message bot";
+  wrap.innerHTML = `
+    <div class="avatar">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+        <path d="M2 17l10 5 10-5"/>
+        <path d="M2 12l10 5 10-5"/>
+      </svg>
+    </div>
+    <div class="typing"><span></span><span></span><span></span></div>
+  `;
+  messagesEl.appendChild(wrap);
+  scrollToBottom();
+  return wrap;
+}
+
+function appendError(msg) {
+  const el = document.createElement("div");
+  el.className = "error-msg";
+  el.textContent = "⚠ " + msg;
+  messagesEl.appendChild(el);
+  scrollToBottom();
+}
+
+// ── Utilities ─────────────────────────────────────────
+function scrollToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatText(text) {
+  // Very basic: escape HTML, then convert newlines to <br>
+  return escapeHtml(text).replace(/\n/g, "<br>");
+}
+
+// ── Textarea auto-resize ──────────────────────────────
+function autoResizeTextarea() {
+  inputEl.style.height = "auto";
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + "px";
+}
+
+inputEl.addEventListener("input", autoResizeTextarea);
+
+inputEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});

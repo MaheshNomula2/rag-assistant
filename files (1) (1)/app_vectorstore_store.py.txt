@@ -1,0 +1,32 @@
+"""
+In-memory vector store for document chunks and their embeddings.
+Stores chunk text, metadata, and embedding vectors.
+"""
+from typing import List, Dict, Any
+
+
+class VectorStore:
+    def __init__(self):
+        self._store: List[Dict[str, Any]] = []
+
+    def add(self, chunk: str, embedding: List[float], metadata: Dict[str, Any]):
+        """Add a chunk with its embedding and metadata to the store."""
+        self._store.append({
+            "chunk": chunk,
+            "embedding": embedding,
+            "metadata": metadata,
+        })
+
+    def get_all(self) -> List[Dict[str, Any]]:
+        """Return all stored entries."""
+        return self._store
+
+    def count(self) -> int:
+        return len(self._store)
+
+    def clear(self):
+        self._store = []
+
+
+# Singleton instance shared across the app
+vector_store = VectorStore()

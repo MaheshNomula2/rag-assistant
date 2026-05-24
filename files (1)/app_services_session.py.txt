@@ -1,0 +1,32 @@
+"""
+In-memory session store for conversation history.
+Each session stores the last N message pairs.
+"""
+from typing import Dict, List
+from collections import defaultdict
+
+MAX_HISTORY = 5  # number of message pairs to retain
+
+# session_id -> list of {"user": ..., "assistant": ...}
+_sessions: Dict[str, List[dict]] = defaultdict(list)
+
+
+def get_history(session_id: str) -> List[dict]:
+    """Return conversation history for a session."""
+    return _sessions[session_id]
+
+
+def add_turn(session_id: str, user_message: str, assistant_reply: str):
+    """Append a new turn to the session history, trimming to MAX_HISTORY."""
+    _sessions[session_id].append({
+        "user": user_message,
+        "assistant": assistant_reply,
+    })
+    # Keep only last MAX_HISTORY turns
+    if len(_sessions[session_id]) > MAX_HISTORY:
+        _sessions[session_id] = _sessions[session_id][-MAX_HISTORY:]
+
+
+def clear_session(session_id: str):
+    """Clear history for a session."""
+    _sessions[session_id] = []

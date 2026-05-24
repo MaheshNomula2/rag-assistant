@@ -1,0 +1,67 @@
+"""
+LLM service: sends prompts to Anthropic Claude and returns responses.
+Handles API errors gracefully.
+"""
+import logging
+import os
+from typing import Tuple, Optional
+
+import anthropic
+
+logger = logging.getLogger(__name__)
+
+LLM_MODEL = os.getenv("LLM_MODEL", "claude-haiku-4-5-20251001")
+
+
+def get_client() -> anthropic.Anthropic:
+    api_key = os.getenv("ANTHROPIC_API_KEY")
+    if not api_key:
+        raise ValueError("ANTHROPIC_API_KEY is not set in environment variables.")
+    return anthropic.Anthropic(api_key=api_key)
+
+
+def call_llm(system_prompt: str, user_prompt: str) -> Tuple[str, Optional[int]]:
+    """
+    Call the Claude LLM with a system and user prompt.
+
+    Returns:
+        (response_text, tokens_used)
+
+    Raises structured errors for known failure modes.
+    """
+    try:
+        client = get_client()
+        response = client.messages.create(
+            model=LLM_MODEL,
+            max_tokens=1024,
+            temperature=0.2,
+            system=system_prompt,
+            messages=[
+                {"role": "user", "content": user_prompt}
+            ]
+        )
+
+        reply = response.content[0].text.strip()
+        tokens_used = response.usage.input_tokens + response.usage.output_tokens
+        logger.info(f"LLM response received. Tokens used: {tokens_used}")
+        return reply, tokens_used
+
+    except anthropic.AuthenticationError:
+        logger.error("Invalid Anthropic API key.")
+        raise ValueError("Invalid API key. Please check your ANTHROPIC_API_KEY.")
+
+    except anthropic.RateLimitError:
+        logger.error("Anthropic rate limit exceeded.")
+        raise RuntimeError("Rate limit exceeded. Please wait and try again.")
+
+    except anthropic.APITimeoutError:
+        logger.error("Request to Anthropic API timed out.")
+        raise RuntimeError("Request timed out. Please try again.")
+
+    except anthropic.APIConnectionError as e:
+        logger.error(f"Connection error: {e}")
+        raise RuntimeError("Could not connect to the LLM API. Check your internet connection.")
+
+    except Exception as e:
+        logger.error(f"Unexpected LLM error: {e}")
+        raise RuntimeError(f"Unexpected error calling LLM: {str(e)}")

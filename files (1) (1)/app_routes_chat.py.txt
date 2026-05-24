@@ -1,0 +1,70 @@
+"""
+API routes: /api/chat and /health
+"""
+import logging
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
+
+from app.models.schemas import ChatRequest, ChatResponse, HealthResponse
+from app.services.rag import process_chat
+from app.services.session import clear_session
+from app.vectorstore.store import vector_store
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+@router.get("/health", response_model=HealthResponse)
+def health_check():
+    """Health check endpoint."""
+    from app.vectorstore.store import vector_store as vs
+    # Count unique source docs
+    entries = vs.get_all()
+    unique_docs = len(set(e["metadata"]["title"] for e in entries)) if entries else 0
+    return HealthResponse(
+        status="healthy",
+        docsLoaded=unique_docs,
+        chunksIndexed=vs.count(),
+    )
+
+
+@router.post("/api/chat", response_model=ChatResponse)
+def chat(request: ChatRequest):
+    """
+    Main RAG chat endpoint.
+    Accepts sessionId + message, returns grounded reply.
+    """
+    logger.info(f"[Session {request.sessionId}] User: {request.message}")
+
+    try:
+        reply, tokens_used, retrieved_chunks = process_chat(
+            session_id=request.sessionId,
+            user_message=request.message,
+        )
+        logger.info(f"[Session {request.sessionId}] Tokens={tokens_used}, Chunks={retrieved_chunks}")
+        return ChatResponse(
+            reply=reply,
+            tokensUsed=tokens_used,
+            retrievedChunks=retrieved_chunks,
+        )
+
+    except ValueError as e:
+        # Config / auth errors
+        raise HTTPException(status_code=400, detail=str(e))
+
+    except RuntimeError as e:
+        # LLM / network errors
+        raise HTTPException(status_code=503, detail=str(e))
+
+    except Exception as e:
+        logger.exception(f"Unexpected error: {e}")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred.")
+
+
+@router.post("/api/session/clear")
+def clear_chat_session(session_id: str):
+    """Clear conversation history for a session."""
+    clear_session(session_id)
+    return {"status": "cleared", "sessionId": session_id}

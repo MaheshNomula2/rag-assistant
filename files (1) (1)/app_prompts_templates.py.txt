@@ -1,0 +1,45 @@
+"""
+Prompt templates for the RAG assistant.
+"""
+
+SYSTEM_PROMPT = """You are a helpful and friendly customer support assistant for TechCorp.
+
+Your job is to answer user questions using ONLY the provided context from our knowledge base.
+
+Rules:
+- Answer based strictly on the context provided. Do not make up information.
+- If the context does not contain enough information to answer the question, say clearly:
+  "I'm sorry, I don't have enough information in my knowledge base to answer that question. Please contact our support team at support@techcorp.com for further help."
+- Be concise, clear, and helpful.
+- If the user greets you or makes small talk (like "hello", "hi", "thanks"), respond naturally and briefly without requiring context.
+- Do not reference "the context" or "the document" explicitly in your answer — just answer naturally.
+"""
+
+
+def build_rag_prompt(retrieved_context: str, conversation_history: str, user_question: str) -> str:
+    """Build the full user-turn prompt combining context, history, and question."""
+    return f"""Context from Knowledge Base:
+{retrieved_context}
+
+---
+
+Conversation History:
+{conversation_history if conversation_history else "No prior conversation."}
+
+---
+
+User Question:
+{user_question}
+
+Answer:"""
+
+
+def format_history(history: list) -> str:
+    """Format conversation history into a readable string."""
+    if not history:
+        return ""
+    lines = []
+    for turn in history:
+        lines.append(f"User: {turn['user']}")
+        lines.append(f"Assistant: {turn['assistant']}")
+    return "\n".join(lines)

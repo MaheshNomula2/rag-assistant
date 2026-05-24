@@ -1,0 +1,59 @@
+"""
+Retrieval service: cosine similarity search over the vector store.
+"""
+import logging
+import os
+from typing import List, Dict, Any, Tuple
+
+import numpy as np
+from sklearn.metrics.pairwise import cosine_similarity
+
+from app.vectorstore.store import vector_store
+from app.services.embeddings import generate_embedding
+
+logger = logging.getLogger(__name__)
+
+SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.35"))
+TOP_K = int(os.getenv("TOP_K", "3"))
+
+
+def retrieve_relevant_chunks(query: str, top_k: int = TOP_K, threshold: float = SIMILARITY_THRESHOLD) -> Tuple[List[Dict[str, Any]], float]:
+    """
+    Generate embedding for the query, compute cosine similarity against all
+    stored chunks, and return the top-k above the threshold.
+
+    Returns:
+        (list of matching chunk dicts with score, best_score)
+    """
+    all_entries = vector_store.get_all()
+    if not all_entries:
+        logger.warning("Vector store is empty. No documents indexed yet.")
+        return [], 0.0
+
+    # Generate query embedding
+    query_embedding = generate_embedding(query)
+    query_vec = np.array(query_embedding).reshape(1, -1)
+
+    # Score all chunks
+    scored = []
+    for entry in all_entries:
+        doc_vec = np.array(entry["embedding"]).reshape(1, -1)
+        score = float(cosine_similarity(query_vec, doc_vec)[0][0])
+        scored.append({
+            "chunk": entry["chunk"],
+            "metadata": entry["metadata"],
+            "score": score,
+        })
+        logger.debug(f"  [{entry['metadata']['title']}] score={score:.4f}")
+
+    # Sort descending by score
+    scored.sort(key=lambda x: x["score"], reverse=True)
+
+    best_score = scored[0]["score"] if scored else 0.0
+    logger.info(f"Best similarity score: {best_score:.4f} (threshold={threshold})")
+
+    # Apply threshold filter then take top-k
+    results = [r for r in scored if r["score"] >= threshold][:top_k]
+    logger.info(f"Retrieved {len(results)} chunks above threshold.")
+
+    return results, best_score

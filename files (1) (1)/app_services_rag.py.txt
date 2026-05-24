@@ -1,0 +1,63 @@
+"""
+RAG service: orchestrates retrieval → prompt building → LLM call.
+"""
+import logging
+from typing import Tuple
+
+from app.services.retrieval import retrieve_relevant_chunks
+from app.services.llm import call_llm
+from app.services.session import get_history, add_turn
+from app.prompts.templates import SYSTEM_PROMPT, build_rag_prompt, format_history
+
+logger = logging.getLogger(__name__)
+
+FALLBACK_RESPONSE = (
+    "I'm sorry, I couldn't find relevant information in my knowledge base to answer that question. "
+    "Please contact our support team at support@techcorp.com for further assistance."
+)
+
+
+def process_chat(session_id: str, user_message: str) -> Tuple[str, int, int]:
+    """
+    Full RAG pipeline:
+      1. Retrieve relevant chunks
+      2. Format history
+      3. Build prompt
+      4. Call LLM
+      5. Store turn in session
+
+    Returns:
+        (reply, tokens_used, num_retrieved_chunks)
+    """
+    # Step 1: Retrieve
+    chunks, best_score = retrieve_relevant_chunks(user_message)
+
+    if not chunks:
+        logger.info("No chunks above threshold — returning fallback.")
+        # Still store the interaction in history
+        add_turn(session_id, user_message, FALLBACK_RESPONSE)
+        return FALLBACK_RESPONSE, 0, 0
+
+    # Step 2: Build context string
+    context_parts = []
+    for r in chunks:
+        title = r["metadata"]["title"]
+        text = r["chunk"]
+        score = r["score"]
+        logger.info(f"  Using chunk from '{title}' (score={score:.4f})")
+        context_parts.append(f"[{title}]\n{text}")
+
+    retrieved_context = "\n\n".join(context_parts)
+
+    # Step 3: Format history
+    history = get_history(session_id)
+    history_str = format_history(history)
+
+    # Step 4: Build prompt and call LLM
+    user_prompt = build_rag_prompt(retrieved_context, history_str, user_message)
+    reply, tokens_used = call_llm(SYSTEM_PROMPT, user_prompt)
+
+    # Step 5: Save turn
+    add_turn(session_id, user_message, reply)
+
+    return reply, tokens_used or 0, len(chunks)

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechCorp Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+
+  <div class="layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <span class="brand-name">TechCorp</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" id="newChatBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          New Chat
+        </button>
+      </nav>
+
+      <div class="sidebar-info">
+        <div class="info-card">
+          <p class="info-label">Knowledge Base</p>
+          <p class="info-value" id="docsCount">—</p>
+          <p class="info-label" style="margin-top:4px">Chunks Indexed</p>
+          <p class="info-value" id="chunksCount">—</p>
+        </div>
+        <div class="status-dot" id="statusDot">
+          <span class="dot"></span>
+          <span class="status-text" id="statusText">Connecting...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main chat area -->
+    <main class="chat-area">
+
+      <header class="chat-header">
+        <div class="header-title">
+          <h1>Support Assistant</h1>
+          <span class="header-sub">Powered by RAG + Claude</span>
+        </div>
+        <div class="session-badge">
+          Session: <code id="sessionDisplay">—</code>
+        </div>
+      </header>
+
+      <div class="messages" id="messages">
+        <!-- Welcome state -->
+        <div class="welcome" id="welcomeScreen">
+          <div class="welcome-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </div>
+          <h2>How can I help you?</h2>
+          <p>Ask me anything about TechCorp — accounts, billing, features, and more.</p>
+          <div class="suggestions">
+            <button class="suggestion-chip" onclick="sendSuggestion(this)">How do I reset my password?</button>
+            <button class="suggestion-chip" onclick="sendSuggestion(this)">What are the subscription plans?</button>
+            <button class="suggestion-chip" onclick="sendSuggestion(this)">How do I enable two-factor authentication?</button>
+            <button class="suggestion-chip" onclick="sendSuggestion(this)">What is the refund policy?</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="composer-inner">
+          <textarea
+            id="messageInput"
+            placeholder="Ask a question..."
+            rows="1"
+            maxlength="2000"
+          ></textarea>
+          <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+        </div>
+        <p class="composer-hint">Answers are grounded in TechCorp's knowledge base.</p>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+"""
+Embeddings service using sentence-transformers (all-MiniLM-L6-v2).
+Free, runs locally, no API key required.
+"""
+import logging
+from typing import List
+from sentence_transformers import SentenceTransformer
+
+logger = logging.getLogger(__name__)
+
+# Load model once at module level (cached after first load)
+_model: SentenceTransformer = None
+
+
+def get_model() -> SentenceTransformer:
+    global _model
+    if _model is None:
+        logger.info("Loading sentence-transformer model (first time may take a moment)...")
+        _model = SentenceTransformer("all-MiniLM-L6-v2")
+        logger.info("Model loaded successfully.")
+    return _model
+
+
+def generate_embedding(text: str) -> List[float]:
+    """Generate a single embedding vector for the given text."""
+    model = get_model()
+    embedding = model.encode(text, convert_to_numpy=True)
+    return embedding.tolist()
+
+
+def generate_embeddings_batch(texts: List[str]) -> List[List[float]]:
+    """Generate embeddings for a list of texts in one batch (faster)."""
+    model = get_model()
+    embeddings = model.encode(texts, convert_to_numpy=True, batch_size=32, show_progress_bar=False)
+    return [e.tolist() for e in embeddings]
